@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timepixel — computer science on arXiv, 2000–2026</title>
+<meta name="description" content="100,000 arXiv computer-science papers as one pixel image: time left to right, meaning top to bottom, with labelled spots and themes.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="stage">
+  <div class="plot">
+    <canvas id="image" role="img" aria-label="Pixel diagram: arXiv computer-science papers by month (x) and theme (y)"></canvas>
+    <svg id="overlay"></svg>
+    <svg id="spots"></svg>
+    <p id="loading">Loading 100,000 papers…</p>
+  </div>
+  <aside class="side">
+    <div id="themes"></div>
+    <p id="caption"></p>
+  </aside>
+</main>
+<div id="card" hidden></div>
+</body>
+</html>
