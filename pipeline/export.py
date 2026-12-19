@@ -1,8 +1,9 @@
-"""Step 8: write compact files for the static website (web/data/).
+"""Step 8: write compact files for the static website (web/data/<dataset>/).
 
-meta.json      collection facts (size, months, categories)
+meta.json      collection facts (size, months, categories and their names) and the
+               page's wording and links (corpora.py)
 docs.bin       per document: month u16, category u8 (+pad), position u16 on the SOM axis
-titles.json    arXiv ids and titles (characteristic papers of an area)
+titles.json    ids and titles (characteristic documents of an area)
 themes.json    theme bands of the vertical axis (title, sentence, yearly share)
 terms.bin      per document: its 12 most characteristic label terms (u16 ids, 0xFFFF = none)
 terms.json     the term vocabulary for terms.bin
@@ -20,7 +21,8 @@ import pandas as pd
 
 from terms import term_counts
 
-from common import DATA, EMBED_MODEL, WEB_DATA
+from common import DATA, DATASET, EMBED_MODEL, WEB_DATA
+from corpora import CONFIG
 
 VARIANT = "som"
 TERMS_PER_DOC = 12
@@ -72,6 +74,9 @@ def main() -> None:
         "start": {"year": int(start.year), "month": 1},
         "months": int(df["month"].max()) + 1,
         "categories": cats.tolist(),
+        "categoryNames": {c: CONFIG.field_name(c) for c in cats},
+        "dataset": DATASET,
+        "page": CONFIG.page,
         "projection": VARIANT,
         "model": EMBED_MODEL,
     }

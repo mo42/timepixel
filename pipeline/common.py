@@ -1,12 +1,16 @@
 """Shared paths and small helpers for the pipeline."""
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
-WEB_DATA = ROOT / "web" / "data"
+# which collection the pipeline works on (see corpora.py); each has its own folders
+DATASET = os.environ.get("DATASET", "arxiv")
+DATA = ROOT / "data" / DATASET
+WEB_DATA = ROOT / "web" / "data" / DATASET
+DATA.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"

@@ -1,7 +1,8 @@
-"""Build the showcase as ONE self-contained file: dist/timepixel/index.html.
+"""Build the showcase as self-contained files, one per collection in web/data/:
+dist/timepixel/index.html (arXiv) and dist/timepixel/<dataset>.html (e.g. oldbailey.html).
 
 Code, styles, icon and data (gzip + base64, unpacked in the browser) are all inlined,
-so the page opens straight from disk (file://) as well as from any static web host.
+so each page opens straight from disk (file://) as well as from any static web host.
 
 Usage: python3 scripts/build_site.py      (after ./run_pipeline.sh export)
 """
@@ -9,6 +10,8 @@ from __future__ import annotations
 
 import base64
 import gzip
+import html as htmlesc
+import json
 import re
 import shutil
 from pathlib import Path
@@ -39,24 +42,38 @@ def bundle() -> str:
     return js
 
 
-def main() -> None:
+def page(dataset: str, js: str) -> str:
+    src = WEB / "data" / dataset
     html = (WEB / "index.html").read_text()
     css = (WEB / "style.css").read_text()
     icon = base64.b64encode((WEB / "favicon.svg").read_bytes()).decode()
-    data = {f: base64.b64encode(gzip.compress((WEB / "data" / f).read_bytes(), 9, mtime=0)).decode() for f in DATA}
+    meta = json.loads((src / "meta.json").read_text())["page"]
+    data = {f: base64.b64encode(gzip.compress((src / f).read_bytes(), 9, mtime=0)).decode() for f in DATA}
     payload = ",\n".join(f'"{k}":"{v}"' for k, v in data.items())
+    html = re.sub(r"<title>.*?</title>", f"<title>{htmlesc.escape(meta['title'])}</title>", html)
+    html = re.sub(r'(<meta name="description" content=")[^"]*(")',
+                  lambda m: m[1] + htmlesc.escape(meta["description"]) + m[2], html)
     html = html.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{css}</style>")
     html = html.replace('href="favicon.svg"', f'href="data:image/svg+xml;base64,{icon}"')
     html = html.replace('<script type="module" src="app.js"></script>',
-                        f"<script>globalThis.TIMEPIXEL_DATA = {{\n{payload}}};</script>\n"
-                        f'<script type="module">\n{bundle()}\n</script>')
+                        f"<script>globalThis.TIMEPIXEL_DATASET = {json.dumps(dataset)};\n"
+                        f"globalThis.TIMEPIXEL_DATA = {{\n{payload}}};</script>\n"
+                        f'<script type="module">\n{js}\n</script>')
     if 'src="app.js"' in html or 'href="style.css"' in html:
         raise SystemExit("index.html did not have the expected script/style tags")
+    return html
+
+
+def main() -> None:
+    js = bundle()
+    datasets = sorted(d.name for d in (WEB / "data").iterdir() if (d / "meta.json").exists())
     if OUT.parent.exists():
         shutil.rmtree(OUT.parent)
     OUT.mkdir(parents=True)
-    (OUT / "index.html").write_text(html)
-    print(f"wrote {OUT / 'index.html'} ({(OUT / 'index.html').stat().st_size / 1e6:.1f} MB)")
+    for dataset in datasets:
+        out = OUT / ("index.html" if dataset == "arxiv" else f"{dataset}.html")
+        out.write_text(page(dataset, js))
+        print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":

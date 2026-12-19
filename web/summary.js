@@ -1,21 +1,8 @@
-// A short plain-language summary of a set of papers, written from statistics only:
-// size, period, peak, fields (arXiv categories in words), trend, and the distinctive
-// topics. It is instant, works for any area, and states nothing the data does not show.
+// A short plain-language summary of a set of documents, written from statistics only:
+// size, period, peak, categories in words (arXiv fields, Old Bailey offences), trend, and
+// the distinctive topics. It is instant, works for any area, and states nothing the data
+// does not show.
 
-const FIELDS = {
-  "cs.AI": "artificial intelligence", "cs.AR": "hardware architecture", "cs.CC": "computational complexity",
-  "cs.CE": "computational science and engineering", "cs.CG": "computational geometry", "cs.CL": "natural language processing",
-  "cs.CR": "security and cryptography", "cs.CV": "computer vision", "cs.CY": "computers and society", "cs.DB": "databases",
-  "cs.DC": "distributed and parallel computing", "cs.DL": "digital libraries", "cs.DM": "discrete mathematics",
-  "cs.DS": "algorithms and data structures", "cs.ET": "emerging technologies", "cs.FL": "formal languages and automata",
-  "cs.GL": "general literature", "cs.GR": "graphics", "cs.GT": "game theory", "cs.HC": "human-computer interaction",
-  "cs.IR": "information retrieval", "cs.IT": "information theory", "cs.LG": "machine learning", "cs.LO": "logic in computer science",
-  "cs.MA": "multi-agent systems", "cs.MM": "multimedia", "cs.MS": "mathematical software", "cs.NA": "numerical analysis",
-  "cs.NE": "neural and evolutionary computing", "cs.NI": "networking", "cs.OH": "other computer science", "cs.OS": "operating systems",
-  "cs.PF": "performance", "cs.PL": "programming languages", "cs.RO": "robotics", "cs.SC": "symbolic computation", "cs.SD": "sound and audio",
-  "cs.SE": "software engineering", "cs.SI": "social and information networks", "cs.SY": "systems and control",
-};
-export const fieldName = (c) => FIELDS[c] ?? c;
 
 const list = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -26,14 +13,16 @@ function period(m, startYear) {
 }
 
 /**
- * papers:     indices of the papers in the area
- * month(i), category(i): accessors; monthTotal[m]: papers in the whole sample per month
+ * papers:     indices of the documents in the area
+ * month(i), category(i): accessors; monthTotal[m]: documents in the whole sample per month
  * terms:      distinctive terms (most distinctive first)
- * opts:       { startYear, ratio (spots only), from, to (10th/90th percentile months) }
+ * opts:       { startYear, ratio (spots only), from, to (10th/90th percentile months),
+ *               names (category -> words), unit ([singular, plural]), shareOf ("arXiv") }
  * Returns an HTML string (terms and names are escaped by the caller's data: plain words only).
  */
 export function summarize(papers, month, category, monthTotal, terms, opts) {
-  const n = papers.length, { startYear, from, to, ratio } = opts;
+  const n = papers.length, { startYear, from, to, ratio, names, unit, shareOf } = opts;
+  const fieldName = (c) => names[c] ?? c;
   const y0 = startYear + Math.floor(from / 12), y1 = startYear + Math.floor(to / 12);
   const parts = [];
 
@@ -50,9 +39,9 @@ export function summarize(papers, month, category, monthTotal, terms, opts) {
     }
     when += `, peaking in ${period(peak, startYear)}`;
   }
-  parts.push(`<b>${n.toLocaleString("en-US")} papers</b> ${when}.`);
+  parts.push(`<b>${n.toLocaleString("en-US")} ${unit[n === 1 ? 0 : 1]}</b> ${when}.`);
 
-  // fields
+  // categories
   const cats = new Map();
   papers.forEach((i) => cats.set(category(i), (cats.get(category(i)) || 0) + 1));
   const top = [...cats].sort((a, b) => b[1] - a[1]).map(([c, k]) => [fieldName(c), k / n]);
@@ -74,9 +63,9 @@ export function summarize(papers, month, category, monthTotal, terms, opts) {
       if (m < mid) { a += s; na += t; } else { b += s; nb += t; }
     }
     const g = (b / Math.max(1, nb)) / Math.max(1e-9, a / Math.max(1, na));
-    if (g > 1.3) parts.push(`Its share of arXiv grew ${g.toFixed(1)}× over the period.`);
-    else if (g < 0.77) parts.push(`Its share of arXiv shrank to ${pct(g)} of its earlier level.`);
-    else parts.push("Its share of arXiv stayed roughly steady.");
+    if (g > 1.3) parts.push(`Its share of ${shareOf} grew ${g.toFixed(1)}× over the period.`);
+    else if (g < 0.77) parts.push(`Its share of ${shareOf} shrank to ${pct(g)} of its earlier level.`);
+    else parts.push(`Its share of ${shareOf} stayed roughly steady.`);
   }
   return parts.join(" ");
 }

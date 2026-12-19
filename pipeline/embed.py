@@ -3,7 +3,7 @@
 Each document becomes a unit vector in R^384; cosine similarity of two
 documents reflects similarity of meaning, not merely shared vocabulary.
 
-Output: data/emb.npy (float32, n x 384, L2-normalised)
+Output: data/<dataset>/emb.npy (float32, n x 384, L2-normalised)
 """
 from __future__ import annotations
 

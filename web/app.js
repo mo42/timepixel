@@ -1,5 +1,6 @@
 // Timepixel: temporal-thematic pixel diagram (after Knabben et al., VMV 2021) with dense embeddings.
-// x = month, y = position on a 1D self-organising map of the papers' sentence embeddings.
+// x = month, y = position on a 1D self-organising map of the documents' sentence embeddings.
+// The collection (arXiv, Old Bailey, ...) is picked by ?d=<name>; all wording comes from its meta.json.
 // Spots (unusually dense areas) are labelled above and below the image, theme bands on the
 // right; pointing at the image selects the area under the pointer like a magic wand.
 
@@ -8,16 +9,10 @@ import { detectSpots, wand, wandField, ellipse, outlinePath, describe } from "./
 import { summarize } from "./summary.js";
 
 const GUTTER = 52, AXIS = 22;                       // px for spot labels above/below, year axis
-const ROWS = 224, MIN_DOCS = 1200, GAMMA = 3, SMOOTH = 1;
+const ROWS = 224, GAMMA = 3, SMOOTH = 1;
 const THRESHOLD = 0.4, TOLERANCE = 0.12, MAX_SPOTS = 16;
 // single-hue scale, dark to light, so the amber annotations stand out
 const STOPS = [[0, 6, 8, 14], [0.25, 21, 37, 66], [0.5, 37, 86, 128], [0.75, 92, 156, 186], [1, 226, 241, 246]];
-// academic filler that marks writing style rather than topic (never used as a label term)
-const FILLER = new Set(`give remain set show present propose use paper result method approach also well new
-  provide study work make obtain base find consider allow introduce develop demonstrate achieve address describe
-  discuss focus include investigate leverage outperform perform existing various several different many however
-  recent significant significantly`.split(/\s+/));
-
 const $ = (s) => document.querySelector(s);
 const svgNS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs = {}, text) => {
@@ -29,12 +24,14 @@ const el = (tag, attrs = {}, text) => {
 const fmt = (x) => x.toLocaleString("en-US");
 
 let meta, month, cat, pos, themes, terms, titles, frame, monthCount;
+const DATASET = globalThis.TIMEPIXEL_DATASET ?? new URLSearchParams(location.search).get("d") ?? "arxiv";
+const unit = (k) => meta.page.unit[k === 1 ? 0 : 1];
 const state = { hover: null, band: null, spots: [], kept: [], pinned: null };
 
 // ---------------------------------------------------------------- data
 
 // Embedded build: window.TIMEPIXEL_DATA holds gzip+base64 files (works from file://);
-// otherwise the files are fetched from ./data (needs a web server).
+// otherwise the files are fetched from ./data/<dataset> (needs a web server).
 async function asset(name, json = false) {
   let buf;
   const packed = globalThis.TIMEPIXEL_DATA?.[name];
@@ -42,7 +39,8 @@ async function asset(name, json = false) {
     const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
     buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   } else {
-    const res = await fetch(`data/${name}`);
+    if (!/^[a-z0-9_-]+$/.test(DATASET)) throw new Error(`unknown collection ${DATASET}`);
+    const res = await fetch(`data/${DATASET}/${name}`);
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
     buf = await res.arrayBuffer();
   }
@@ -59,7 +57,7 @@ async function load() {
   pos = new Uint16Array(docs, 3 * n + (n % 2), n);
   themes = th;
   titles = tt;
-  terms = { ids: new Uint16Array(ids), vocab, per: meta.termsPerDoc, filler: FILLER,
+  terms = { ids: new Uint16Array(ids), vocab, per: meta.termsPerDoc, filler: new Set(meta.page.filler),
     index: new Map(vocab.map((t, i) => [t, i])), df: new Float32Array(vocab.length), dfTotal: 0 };
   for (const t of terms.ids) if (t !== 0xffff) { terms.df[t]++; terms.dfTotal++; }
   monthCount = new Float64Array(meta.months);
@@ -80,9 +78,9 @@ function lut() {
   return out;
 }
 
-// Each column pools the months m-w..m+w with the smallest w that holds MIN_DOCS papers.
+// Each column pools the months m-w..m+w with the smallest w that holds minDocs documents.
 function windows() {
-  const M = meta.months, cum = new Float64Array(M + 1);
+  const M = meta.months, cum = new Float64Array(M + 1), MIN_DOCS = meta.page.minDocs ?? 1200;
   for (let m = 0; m < M; m++) cum[m + 1] = cum[m] + monthCount[m];
   return Array.from({ length: M }, (_, m) => {
     let w = 0;
@@ -92,7 +90,7 @@ function windows() {
   });
 }
 
-// Share of each period's papers per (row, column), smoothed vertically, rank-normalised per
+// Share of each period's documents per (row, column), smoothed vertically, rank-normalised per
 // column (paper Sec. 3.4) with a contrast exponent.
 function computeFrame() {
   const rows = ROWS, cols = meta.months, raw = new Float32Array(rows * cols), wins = windows();
@@ -147,7 +145,7 @@ function regionTitle(r) {
 }
 const regionMeta = (r) => {
   const d = info(r);
-  return r.user ? `${years(d.from, d.to)} · ${fmt(d.inside.length)} papers` : `${years(d.from, d.to)} · ${r.ratio.toFixed(1)}× usual density`;
+  return r.user ? `${years(d.from, d.to)} · ${fmt(d.inside.length)} ${unit(d.inside.length)}` : `${years(d.from, d.to)} · ${r.ratio.toFixed(1)}× usual density`;
 };
 
 // a theme band as a region over all months, so it is described like any other area
@@ -175,11 +173,15 @@ function render() {
 function drawOverlay() {
   const svg = $("#overlay"), { w, h } = box();
   svg.replaceChildren();
-  const axis = el("svg:g", { class: "axis" }), every = w < 500 ? 4 : 2;
+  // labels at least ~50 px apart, on round years; a tick per year while those stay 3 px apart
+  const perYear = (12 / meta.months) * w;
+  const every = [1, 2, 5, 10, 20, 25, 50, 100].find((s) => s * perYear >= 50) ?? 100;
+  const tick = perYear >= 3 ? 1 : every;
+  const axis = el("svg:g", { class: "axis" });
   for (let m = 0; m < meta.months; m += 12) {
     const x = (m / meta.months) * w, y = yearOf(m);
-    axis.append(el("svg:line", { x1: x, x2: x, y1: h, y2: h + 4 }));
-    if ((y - meta.start.year) % every === 0) axis.append(el("svg:text", { x, y: h + 16, "text-anchor": "middle" }, y));
+    if (y % tick === 0) axis.append(el("svg:line", { x1: x, x2: x, y1: h, y2: h + 4 }));
+    if (y % every === 0) axis.append(el("svg:text", { x, y: h + 16, "text-anchor": "middle" }, y));
   }
   svg.append(axis);
   if (state.band) {
@@ -273,11 +275,14 @@ function drawThemes() {
   side.replaceChildren();
   const narrow = matchMedia("(max-width: 760px)").matches;
   const { h } = box(), W = side.clientWidth, n = themes.length, gap = 3, BX = 26;
-  const bh = Math.min(66, Math.floor(h / n) - gap);
+  // the cards end where the caption below them begins, however long it is
+  const below = side.parentElement.getBoundingClientRect().bottom - $("#image").getBoundingClientRect().bottom;
+  const H = narrow ? h : Math.min(h, h - ($("#caption").offsetHeight + 4 - below));
+  const bh = Math.min(66, Math.floor(H / n) - gap);
   const lines = narrow ? 3 : Math.max(1, Math.floor((bh - 8 - 15) / 13.2));
   const top = themes.map((t) => ((t.p0 + t.p1) / 2) * h - bh / 2);
   for (let i = 0; i < n; i++) top[i] = Math.max(top[i], i ? top[i - 1] + bh + gap : 0);
-  for (let i = n - 1; i >= 0; i--) top[i] = Math.min(top[i], (i === n - 1 ? h : top[i + 1] - gap) - bh);
+  for (let i = n - 1; i >= 0; i--) top[i] = Math.min(top[i], (i === n - 1 ? H : top[i + 1] - gap) - bh);
   const svg = el("svg:svg", { class: "ribbons", width: W, height: h });
   if (!narrow) side.append(svg);
   themes.forEach((t, i) => {
@@ -317,7 +322,7 @@ function sparkline(share, w = 44, h = 12) {
   return svg;
 }
 
-// ---------------------------------------------------------------- card (summary + papers)
+// ---------------------------------------------------------------- card (summary + documents)
 
 function showCard(r, at) {
   const card = $("#card");
@@ -330,11 +335,12 @@ function showCard(r, at) {
   else if (!r.user) card.append(el("h2", {}, regionTitle(r)));
   const text = el("p", { class: "summary" });
   text.innerHTML = summarize(d.inside, (i) => month[i], (i) => meta.categories[cat[i]], monthCount, d.terms,
-    { startYear: meta.start.year, from: d.from, to: d.to, ratio: r.user || r.band ? null : r.ratio });
+    { startYear: meta.start.year, from: d.from, to: d.to, ratio: r.user || r.band ? null : r.ratio,
+      names: meta.categoryNames, unit: meta.page.unit, shareOf: meta.page.shareOf });
   const ol = el("ol");
   for (const i of d.papers.slice(0, 5)) {
     const li = el("li");
-    li.append(el("time", {}, `${yearOf(month[i])}`), el("a", { href: `https://arxiv.org/abs/${titles.ids[i]}`, target: "_blank", rel: "noopener" }, titles.titles[i]));
+    li.append(el("time", {}, `${yearOf(month[i])}`), el("a", { href: meta.page.link.replace("{id}", encodeURIComponent(titles.ids[i])), target: "_blank", rel: "noopener" }, titles.titles[i]));
     ol.append(li);
   }
   card.append(text, ol, el("p", { class: "hint" }, state.pinned === r ? "Esc or click outside to close" : r.band || !r.user ? "Click to keep this card open" : "Click to keep this area"));
@@ -421,6 +427,10 @@ function setupPointer() {
 
 // ---------------------------------------------------------------- boot
 
+function canvasLabel() {
+  $("#image").setAttribute("aria-label", `Pixel diagram: ${meta.page.what} by month (x) and theme (y)`);
+}
+
 (async function main() {
   try {
     await load();
@@ -428,14 +438,16 @@ function setupPointer() {
     $("#loading").textContent = `Could not load the data (${err.message}).`;
     return;
   }
+  document.title = meta.page.title;
+  canvasLabel();
   frame = computeFrame();
   const canvas = $("#image");
   canvas.width = frame.cols; canvas.height = frame.rows;
   canvas.getContext("2d").putImageData(frame.img, 0, 0);
   state.spots = detectSpots(frame.raw, monthCount, frame.rows, meta.months, 0, meta.months, THRESHOLD);
-  $("#caption").innerHTML = `<b>${fmt(meta.n)}</b> arXiv computer-science papers, ${meta.start.year}–${yearOf(meta.months - 1)}.
-    Left to right: time. Top to bottom: meaning (a self-organising map of sentence embeddings).
-    Brightness: how crowded a theme is relative to its time. After Knabben et al., VMV 2021.`;
+  $("#caption").innerHTML = `<b>${fmt(meta.n)}</b> ${meta.page.what}, ${meta.start.year}–${yearOf(meta.months - 1)}.
+    Left to right: time; top to bottom: meaning (a self-organising map of sentence embeddings);
+    brightness: how crowded a theme is for its time. After Knabben et al., VMV 2021. ${meta.page.source}`;
   $("#loading").remove();
   setupPointer();
   render();

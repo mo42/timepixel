@@ -1,7 +1,8 @@
 """Step 6: a quantitative check the paper leaves open.
 
-There is no ground truth for 'thematic position', but arXiv's primary category
-is an independent, author-assigned signal that none of the methods sees.  A
+There is no ground truth for 'thematic position', but each document carries an
+independent label that none of the methods sees: arXiv's primary category (chosen
+by the authors) or the Old Bailey's offence subcategory (assigned by the editors).  A
 good 1D axis should place papers of the same category next to each other.
 
 * neighbour agreement -- share of a document's 20 nearest 1D neighbours with
@@ -11,7 +12,7 @@ good 1D axis should place papers of the same category next to each other.
 * reference           -- the same agreement for the 20 nearest neighbours in
                          the full space before projection (upper bound-ish)
 
-Output: data/metrics.json
+Output: data/<dataset>/metrics.json
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
 # Website data written by pipeline/export.py: keep out of diffs and language stats
-web/data/*.bin  binary linguist-generated
-web/data/*.json -diff linguist-generated
-uv.lock         linguist-generated
+web/data/**/*.bin  binary linguist-generated
+web/data/**/*.json -diff linguist-generated
+uv.lock            linguist-generated

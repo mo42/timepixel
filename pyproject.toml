@@ -1,7 +1,7 @@
 [project]
 name = "timepixel"
 version = "0.1.0"
-description = "Temporal-thematic pixel diagrams of text collections (BoW vs. dense embeddings)"
+description = "Temporal-thematic pixel diagrams of text collections (arXiv, Old Bailey), after Knabben et al., VMV 2021"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "numpy",

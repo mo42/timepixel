@@ -1,7 +1,7 @@
 """Step 5: project every document to one dimension (paper Sec. 3.2-3.4).
 
 Two methods on the sentence embeddings: a 1D self-organising map and 1D UMAP.
-Outputs data/pos_<method>.npy with p in [0, 1] per document, and the SOM cells.
+Outputs data/<dataset>/pos_<method>.npy with p in [0, 1] per document, and the SOM cells.
 """
 from __future__ import annotations
 

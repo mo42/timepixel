@@ -4,7 +4,7 @@ Documents are represented by embeddings (embed.py); embedding dimensions are not
 words, so labels need a separate vocabulary.  As in the paper (Sec. 3.1) we
 tokenize, POS-tag and keep lemmas of nouns, verbs, adjectives and adverbs.
 
-Output: data/lemmas.parquet
+Output: data/<dataset>/lemmas.parquet
 """
 from __future__ import annotations
 
